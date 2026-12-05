@@ -1,56 +1,76 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServer } from "@/lib/supabase-server";
+import { createClient } from "@supabase/supabase-js";
+import { FLUTTERWAVE_PLANS, type BillingInterval, type BillingPlan } from "@/lib/billing";
 
 export async function POST(request: Request) {
   const secretKey = process.env.FLW_SECRET_KEY;
   const publicKey = process.env.FLW_PUBLIC_KEY;
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!secretKey || !publicKey) {
-    return NextResponse.json(
-      { success: false, error: "Flutterwave is not configured. Add FLW_PUBLIC_KEY and FLW_SECRET_KEY." },
-      { status: 503 }
-    );
+    return NextResponse.json({ success: false, error: "Flutterwave credentials are not configured." }, { status: 503 });
+  }
+  if (!supabaseUrl || !serviceKey) {
+    return NextResponse.json({ success: false, error: "Server database credentials are not configured." }, { status: 503 });
   }
 
   const supabase = await createSupabaseServer();
-  if (!supabase) {
-    return NextResponse.json({ success: false, error: "Supabase is not configured." }, { status: 503 });
+  if (!supabase) return NextResponse.json({ success: false, error: "Supabase is not configured." }, { status: 503 });
+
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) return NextResponse.json({ success: false, error: "Authentication required." }, { status: 401 });
+
+  const body = await request.json().catch(() => ({})) as { plan?: BillingPlan; interval?: BillingInterval };
+  const plan: BillingPlan = body.plan === "growth" ? "growth" : "starter";
+  const interval: BillingInterval = body.interval === "yearly" ? "yearly" : "monthly";
+  const planConfig = FLUTTERWAVE_PLANS[plan][interval];
+  const flutterwavePlanId = process.env[planConfig.planEnv];
+
+  if (!flutterwavePlanId) {
+    return NextResponse.json({ success: false, error: `Missing Flutterwave ${plan} ${interval} payment-plan ID.` }, { status: 503 });
   }
 
-  const { data: { user }, error } = await supabase.auth.getUser();
-  if (error || !user) {
-    return NextResponse.json({ success: false, error: "Authentication required." }, { status: 401 });
+  const origin = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_SITE_URL;
+  if (!origin || !/^https:\/\//i.test(origin)) {
+    return NextResponse.json({ success: false, error: "NEXT_PUBLIC_APP_URL must be a public HTTPS production URL." }, { status: 503 });
   }
 
-  const body = await request.json().catch(() => ({})) as { plan?: "starter" | "growth" };
-  const plan = body.plan === "growth" ? "growth" : "starter";
-  const amounts = { starter: 29, growth: 79 } as const;
-  const origin = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
-  const txRef = `nytech-${plan}-${user.id}-${Date.now()}`;
+  const txRef = `nytech-${plan}-${interval}-${user.id}-${crypto.randomUUID()}`;
+  const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+
+  const { error: transactionError } = await admin.from("transactions").insert({
+    user_id: user.id,
+    tx_ref: txRef,
+    plan_id: `${plan}_${interval}`,
+    billing_interval: interval,
+    amount: planConfig.amount,
+    currency: "USD",
+    status: "pending",
+    metadata: { flutterwave_plan_id: flutterwavePlanId },
+  });
+  if (transactionError) return NextResponse.json({ success: false, error: "Could not create pending payment record." }, { status: 500 });
 
   const response = await fetch("https://api.flutterwave.com/v3/payments", {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${secretKey}`,
-      "Content-Type": "application/json",
-    },
+    headers: { Authorization: `Bearer ${secretKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       tx_ref: txRef,
-      amount: amounts[plan],
+      amount: planConfig.amount,
       currency: "USD",
-      redirect_url: `${origin}/dashboard?billing=checking`,
+      payment_plan: Number(flutterwavePlanId),
+      redirect_url: `${origin}/dashboard?billing=checking&tx_ref=${encodeURIComponent(txRef)}`,
       customer: { email: user.email, name: user.user_metadata?.company_name || "NYTECH customer" },
-      customizations: { title: "NYTECH AI Marketing Agent", description: `${plan} plan subscription`, logo: `${origin}/favicon.ico` },
-      meta: { user_id: user.id, plan },
+      customizations: { title: "NYTECH AI AND SOFTWARE SOLUTIONS NIG LTD", description: `${plan} ${interval} plan`, logo: `${origin}/favicon.ico` },
+      meta: { user_id: user.id, plan, interval, tx_ref: txRef },
     }),
   });
 
   const data = await response.json();
   if (!response.ok || data.status !== "success" || !data.data?.link) {
-    return NextResponse.json(
-      { success: false, error: data.message || "Could not initialize Flutterwave checkout." },
-      { status: 502 }
-    );
+    await admin.from("transactions").update({ status: "failed", updated_at: new Date().toISOString(), metadata: { flutterwave_error: data.message } }).eq("tx_ref", txRef);
+    return NextResponse.json({ success: false, error: data.message || "Could not initialize Flutterwave checkout." }, { status: 502 });
   }
 
   return NextResponse.json({ success: true, url: data.data.link, transactionReference: txRef });

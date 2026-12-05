@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   LayoutDashboard, Sparkles, Megaphone, CalendarDays, Users, BarChart3,
   Settings, Menu, X, Plus, Save, Copy, Trash2, LogOut, WandSparkles,
-  Search, BadgeCheck, ChevronRight
+  Search, BadgeCheck
 } from "lucide-react";
 import { createSupabaseBrowser } from "@/lib/supabase-browser";
 import type { BrandProfile, Campaign, Lead, MarketingContent } from "@/lib/types";
@@ -231,6 +231,28 @@ export default function DashboardApp() {
     router.replace("/auth");
     router.refresh();
   }
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const txRef = params.get("tx_ref");
+    const transactionId = params.get("transaction_id") || params.get("transaction_id");
+    if (!txRef || !transactionId) return;
+
+    let active = true;
+    fetch("/api/billing/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ transactionId, txRef }),
+    }).then(async (response) => {
+      const data = await response.json();
+      if (!active) return;
+      if (!response.ok) notify(data.error || "Payment verification failed.");
+      else notify("Payment verified and subscription activated.");
+      void load();
+    }).catch(() => { if (active) notify("Payment verification failed."); });
+
+    return () => { active = false; };
+  }, [load, notify]);
 
   return (
     <main className="min-h-screen bg-[#f6f7fb] text-slate-900">
@@ -1164,19 +1186,17 @@ Do not invent campaign results.
         <h3 className="text-sm font-extrabold">Saved campaigns</h3>
 
         <div className="mt-4 space-y-3">
-          {campaigns.length === 0 ? (
-            <Empty text="No saved campaigns." />
-          ) : (
-            campaigns.map((c) => (
-              <div key={c.id} className="flex items-center justify-between rounded-xl border border-slate-100 p-4">
-                <div>
-                  <b className="text-xs">{c.name}</b>
-                  <p className="mt-1 text-[10px] text-slate-400">{c.objective} · {c.duration}</p>
+          {campaigns.length === 0
+            ? <Empty text="No saved campaigns." />
+            : campaigns.map((c) => (
+                <div key={c.id} className="flex items-center justify-between rounded-xl border border-slate-100 p-4">
+                  <div>
+                    <b className="text-xs">{c.name}</b>
+                    <p className="mt-1 text-[10px] text-slate-400">{c.objective} · {c.duration}</p>
+                  </div>
+                  <button onClick={() => remove(c.id)} className="rounded-lg p-2 text-red-500"><Trash2 size={15}/></button>
                 </div>
-                <button onClick={() => remove(c.id)} className="rounded-lg p-2 text-red-500"><Trash2 size={15}/></button>
-              </div>
-            ))
-          )}
+              ))}
         </div>
       </div>
     </>
@@ -1769,59 +1789,20 @@ Do not claim to have contacted or discovered the lead.`,
           </div>
 
           <div className="space-y-3">
-            {filtered.length ? (
-              filtered.map((lead) => (
-                <div
-                  key={lead.id}
-                  className="rounded-xl border border-slate-100 p-4"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <b className="text-xs">{lead.name}</b>
-                      <p className="mt-1 text-[10px] text-slate-400">
-                        {lead.company || "No company"} ·{" "}
-                        {lead.email || "No email"}
-                      </p>
+            {filtered.length === 0
+              ? <Empty text="No leads match this view." />
+              : filtered.map((lead) => (
+                  <div key={lead.id} className="rounded-xl border border-slate-100 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div><b className="text-xs">{lead.name}</b><p className="mt-1 text-[10px] text-slate-400">{lead.company || "No company"} · {lead.email || "No email"}</p></div>
+                      <div className="flex gap-1">
+                        <button onClick={() => qualify(lead)} title="AI qualify" className="rounded-lg border p-2 text-indigo-600"><Sparkles size={14}/></button>
+                        <button onClick={() => remove(lead.id)} title="Delete" className="rounded-lg border p-2 text-red-500"><Trash2 size={14}/></button>
+                      </div>
                     </div>
-
-                    <div className="flex gap-1">
-                      <button
-                        onClick={() => qualify(lead)}
-                        title="AI qualify"
-                        className="rounded-lg border p-2 text-indigo-600"
-                      >
-                        <Sparkles size={14} />
-                      </button>
-
-                      <button
-                        onClick={() => remove(lead.id)}
-                        title="Delete"
-                        className="rounded-lg border p-2 text-red-500"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
+                    <select className={`${input} mt-3 max-w-[160px]`} value={lead.status} onChange={(e) => status(lead.id, e.target.value as Lead["status"])}>{leadStatuses.map((s) => <option key={s}>{s}</option>)}</select>
                   </div>
-
-                  <select
-                    className={`${input} mt-3 max-w-[160px]`}
-                    value={lead.status}
-                    onChange={(e) =>
-                      status(
-                        lead.id,
-                        e.target.value as Lead["status"]
-                      )
-                    }
-                  >
-                    {leadStatuses.map((s) => (
-                      <option key={s}>{s}</option>
-                    ))}
-                  </select>
-                </div>
-              ))
-            ) : (
-              <Empty text="No leads match this view." />
-            )}
+                ))}
           </div>
         </div>
       </div>
@@ -1966,46 +1947,47 @@ function Analytics({
 }
 
 function SettingsView({ brand }: { brand: BrandProfile }) {
+  const [subscription, setSubscription] = useState<{ plan?: string; billing_interval?: string; status?: string; expiry_date?: string } | null>(null);
+  const [transactions, setTransactions] = useState<Array<{ tx_ref: string; plan_id?: string; currency?: string; amount?: number | string; status?: string }>>([]);
+  const [billingLoading, setBillingLoading] = useState(true);
+  const [billingError, setBillingError] = useState("");
+  const [billingMessage, setBillingMessage] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/billing/subscription")
+      .then(async (response) => { const data = await response.json(); if (!response.ok) throw new Error(data.error || "Could not load billing data."); if (active) { setSubscription(data.subscription || null); setTransactions(data.transactions || []); } })
+      .catch((caught) => { if (active) setBillingError(caught instanceof Error ? caught.message : "Could not load billing data."); })
+      .finally(() => { if (active) setBillingLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  async function cancelSubscription() {
+    setBillingError(""); setBillingMessage("");
+    const response = await fetch("/api/billing/subscription", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cancel: true }) });
+    const data = await response.json();
+    if (!response.ok) { setBillingError(data.error || "Cancellation failed."); return; }
+    setBillingMessage(data.message || "Subscription cancelled.");
+    const refresh = await fetch("/api/billing/subscription");
+    const refreshed = await refresh.json();
+    setSubscription(refreshed.subscription || null); setTransactions(refreshed.transactions || []);
+  }
+
   return (
     <>
-      <Title
-        title="Settings"
-        subtitle="Workspace and integration status."
-      />
-
+      <Title title="Settings" subtitle="Workspace, billing, and integration status." />
       <div className="grid gap-5 md:grid-cols-2">
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
           <h3 className="text-sm font-extrabold">Workspace</h3>
-
-          <div className="mt-4 space-y-3 text-xs">
-            <div className="flex justify-between">
-              <span className="text-slate-500">Brand</span>
-              <b>{brand.businessName}</b>
-            </div>
-
-            <div className="flex justify-between">
-              <span className="text-slate-500">Persistence</span>
-              <b className="text-emerald-600">Database</b>
-            </div>
-          </div>
+          <div className="mt-4 space-y-3 text-xs"><div className="flex justify-between"><span className="text-slate-500">Brand</span><b>{brand.businessName}</b></div><div className="flex justify-between"><span className="text-slate-500">Persistence</span><b className="text-emerald-600">Database</b></div></div>
         </div>
-
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <h3 className="text-sm font-extrabold">Integrations</h3>
-
-          <div className="mt-4 space-y-3 text-xs">
-            <div className="flex justify-between">
-              <span className="text-slate-500">Google Gemini</span>
-              <b className="text-emerald-600">Server-side API route</b>
-            </div>
-
-            <div className="flex justify-between">
-              <span className="text-slate-500">Social publishing</span>
-              <b className="text-amber-600">Manual export only</b>
-            </div>
-          </div>
+          <h3 className="text-sm font-extrabold">Subscription</h3>
+          {billingLoading ? <p className="mt-4 text-xs text-slate-400">Loading billing status...</p> : subscription ? <div className="mt-4 space-y-3 text-xs"><div className="flex justify-between"><span className="text-slate-500">Plan</span><b>{String(subscription.plan)} · {String(subscription.billing_interval)}</b></div><div className="flex justify-between"><span className="text-slate-500">Status</span><b>{String(subscription.status)}</b></div>{subscription.expiry_date && <div className="flex justify-between"><span className="text-slate-500">Expires</span><b>{new Date(String(subscription.expiry_date)).toLocaleDateString()}</b></div>}<button onClick={cancelSubscription} className="mt-2 w-full rounded-xl border border-red-200 py-3 text-xs font-bold text-red-600">Cancel subscription</button></div> : <><p className="mt-4 text-xs text-slate-400">No active subscription record.</p><a href="/pricing" className="mt-3 block rounded-xl bg-indigo-600 py-3 text-center text-xs font-bold text-white">View plans</a></>}
+          {billingError && <p className="mt-3 text-xs text-red-600">{billingError}</p>}{billingMessage && <p className="mt-3 text-xs text-emerald-600">{billingMessage}</p>}
         </div>
       </div>
+      <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-5"><h3 className="text-sm font-extrabold">Payment history</h3><div className="mt-4 space-y-3">{transactions.length ? transactions.map((transaction) => <div key={String(transaction.tx_ref)} className="flex justify-between rounded-xl border border-slate-100 p-3 text-xs"><div><b>{String(transaction.plan_id)}</b><p className="mt-1 text-[10px] text-slate-400">{String(transaction.tx_ref)}</p></div><div className="text-right"><b>{String(transaction.currency)} {String(transaction.amount)}</b><p className="mt-1 text-[10px] text-slate-400">{String(transaction.status)}</p></div></div>) : <p className="text-xs text-slate-400">No payment records.</p>}</div></div>
     </>
   );
 }
@@ -2014,74 +1996,8 @@ function DailyBriefView({ contents, campaigns, leads, setView }: { contents: Mar
   const today = new Date().toISOString().slice(0, 10);
   const scheduled = contents.filter((item) => item.status === "scheduled" || item.date === today);
   const qualified = leads.filter((lead) => lead.status === "Qualified" || lead.status === "New").slice(0, 5);
-  const actions = [
-    scheduled.length ? `Review ${scheduled.length} scheduled or due content item(s).` : "Create this week's priority content.",
-    qualified.length ? `Follow up with ${qualified.length} promising lead(s).` : "Add or qualify manual leads.",
-    campaigns.length ? `Review saved campaign performance when real channel data is connected.` : "Create a first 30-day campaign.",
-  ];
-
-  return (
-    <>
-      <Title
-        title="Daily Marketing Brief"
-        subtitle="Actual workspace signals, plus approved next actions."
-      />
-
-      <div className="grid gap-4 md:grid-cols-3">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <p className="text-xs text-slate-500">Content to review</p>
-          <p className="mt-3 text-3xl font-extrabold">{scheduled.length}</p>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <p className="text-xs text-slate-500">Promising leads</p>
-          <p className="mt-3 text-3xl font-extrabold">{qualified.length}</p>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <p className="text-xs text-slate-500">Saved campaigns</p>
-          <p className="mt-3 text-3xl font-extrabold">{campaigns.length}</p>
-        </div>
-      </div>
-
-      <div className="mt-5 grid gap-5 lg:grid-cols-2">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <h3 className="text-sm font-extrabold">Today&apos;s work</h3>
-
-          <div className="mt-4 space-y-3">
-            {actions.map((action) => (
-              <div key={action} className="rounded-xl border border-slate-100 p-3 text-xs text-slate-600">
-                {action}
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <h3 className="text-sm font-extrabold">Priority leads</h3>
-
-          <div className="mt-4 space-y-3">
-            {qualified.length ? (
-              qualified.map((lead) => (
-                <button key={lead.id} onClick={() => setView("Leads")} className="flex w-full justify-between rounded-xl border border-slate-100 p-3 text-left">
-                  <div>
-                    <b className="text-xs">{lead.name}</b>
-                    <p className="mt-1 text-[10px] text-slate-400">
-                      {lead.company || "No company"} · {lead.status}
-                    </p>
-                  </div>
-
-                  <ChevronRight size={16} className="text-slate-300" />
-                </button>
-              ))
-            ) : (
-              <Empty text="No promising leads yet." />
-            )}
-          </div>
-        </div>
-      </div>
-    </>
-  );
+  const actions = [scheduled.length ? `Review ${scheduled.length} scheduled or due content item(s).` : "Create this week's priority content.", qualified.length ? `Follow up with ${qualified.length} promising lead(s).` : "Add or qualify manual leads.", campaigns.length ? "Review saved campaign progress when actual channel data is connected." : "Create a first 30-day campaign."];
+  return <><Title title="Daily Marketing Brief" subtitle="Actual workspace signals and approved next actions."/><div className="grid gap-4 md:grid-cols-3"><div className="rounded-2xl border border-slate-200 bg-white p-5"><p className="text-xs text-slate-500">Content to review</p><p className="mt-3 text-3xl font-extrabold">{scheduled.length}</p></div><div className="rounded-2xl border border-slate-200 bg-white p-5"><p className="text-xs text-slate-500">Promising leads</p><p className="mt-3 text-3xl font-extrabold">{qualified.length}</p></div><div className="rounded-2xl border border-slate-200 bg-white p-5"><p className="text-xs text-slate-500">Saved campaigns</p><p className="mt-3 text-3xl font-extrabold">{campaigns.length}</p></div></div><div className="mt-5 rounded-2xl border border-slate-200 bg-white p-5"><h3 className="text-sm font-extrabold">Today&apos;s work</h3><div className="mt-4 space-y-3">{actions.map((action) => <div key={action} className="rounded-xl border border-slate-100 p-3 text-xs text-slate-600">{action}</div>)}</div><button onClick={() => setView("Leads")} className="mt-4 rounded-xl border border-slate-200 px-4 py-3 text-xs font-bold">Open lead pipeline</button></div></>;
 }
 
 function AssistantView({ brand, contents, campaigns, leads }: { brand: BrandProfile; contents: MarketingContent[]; campaigns: Campaign[]; leads: Lead[] }) {
@@ -2089,65 +2005,14 @@ function AssistantView({ brand, contents, campaigns, leads }: { brand: BrandProf
   const [response, setResponse] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-
   async function run() {
     if (!instruction.trim()) return;
     setLoading(true); setError("");
     try {
       const context = JSON.stringify({ brand, records: { contents: contents.length, campaigns: campaigns.length, leads: leads.length, qualified: leads.filter((lead) => lead.status === "Qualified").length } });
-      setResponse(await generate(`Act as the NYTECH marketing operations agent. Read this actual workspace context: ${context}. User instruction: ${instruction}. If an action changes records, publishes, sends, spends, or discovers external people, give a concrete approval request and do not claim it was completed. Provide clear sections: assessment, recommended actions, tasks ready to execute, approval required, and next action.`, "assistant"));
+      setResponse(await generate(`Act as a NYTECH marketing operations agent. Actual workspace context: ${context}. Instruction: ${instruction}. If an action publishes, sends, spends, or discovers externally, request approval and do not claim completion.`, "assistant"));
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Assistant request failed."); }
     finally { setLoading(false); }
   }
-
-  return (
-    <>
-      <Title
-        title="AI Marketing Assistant"
-        subtitle="Ask for plans and reports or request approved marketing work."
-      />
-
-      <div className="grid gap-5 lg:grid-cols-[.75fr_1.25fr]">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <label className="mb-2 block text-[10px] font-bold text-slate-600">
-            Instruction
-          </label>
-
-          <textarea
-            className={`${input} h-44 resize-none`}
-            value={instruction}
-            onChange={(event) => setInstruction(event.target.value)}
-            placeholder="Create a 30-day campaign plan, identify weaknesses, or prepare our next marketing report..."
-          />
-
-          <button
-            disabled={loading || !instruction.trim()}
-            onClick={run}
-            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-3.5 text-xs font-bold text-white"
-          >
-            <WandSparkles size={16} />
-            {loading ? "Working..." : "Ask the agent"}
-          </button>
-
-          {error && <p className="mt-3 text-xs text-red-600">{error}</p>}
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <h3 className="mb-4 text-sm font-extrabold">Agent response</h3>
-
-          {loading ? (
-            <div className="flex h-64 items-center justify-center text-xs text-indigo-600">
-              Analyzing actual workspace context...
-            </div>
-          ) : response ? (
-            <pre className="max-h-[540px] overflow-auto whitespace-pre-wrap rounded-xl bg-slate-50 p-4 text-xs leading-6">
-              {response}
-            </pre>
-          ) : (
-            <Empty text="The agent will prepare an evidence-based plan or approval request here." />
-          )}
-        </div>
-      </div>
-    </>
-  );
+  return <><Title title="AI Marketing Assistant" subtitle="Request plans or reports from actual workspace context."/><div className="grid gap-5 lg:grid-cols-[.75fr_1.25fr]"><div className="rounded-2xl border border-slate-200 bg-white p-5"><label className="mb-2 block text-[10px] font-bold">Instruction</label><textarea className={`${input} h-44`} value={instruction} onChange={(event) => setInstruction(event.target.value)} placeholder="Prepare a 30-day campaign, inspect lead priorities, or summarize workspace activity..."/><button disabled={loading || !instruction.trim()} onClick={run} className="mt-4 w-full rounded-xl bg-indigo-600 py-3.5 text-xs font-bold text-white">{loading ? "Working..." : "Ask the agent"}</button>{error && <p className="mt-3 text-xs text-red-600">{error}</p>}</div><div className="rounded-2xl border border-slate-200 bg-white p-5"><h3 className="mb-4 text-sm font-extrabold">Agent response</h3>{loading ? <p className="text-xs text-indigo-600">Analyzing workspace...</p> : response ? <pre className="max-h-[540px] overflow-auto whitespace-pre-wrap rounded-xl bg-slate-50 p-4 text-xs leading-6">{response}</pre> : <Empty text="The agent will provide an evidence-based plan or approval request."/>}</div></div></>;
 }

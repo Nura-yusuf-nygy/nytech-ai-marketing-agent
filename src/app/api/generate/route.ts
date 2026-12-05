@@ -1,6 +1,8 @@
 import { GoogleGenAI } from "@google/genai";
 import { NextResponse } from "next/server";
 import { createSupabaseServer } from "@/lib/supabase-server";
+import { createClient } from "@supabase/supabase-js";
+import { getEntitlement } from "@/lib/billing";
 
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
@@ -20,7 +22,7 @@ export async function POST(request: Request) {
     const supabase = await createSupabaseServer();
     if (!supabase) {
       return NextResponse.json(
-        { success: false, error: "Supabase is not configured." },
+        { success: false, error: "Database is not configured." },
         { status: 503 }
       );
     }
@@ -33,6 +35,26 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { success: false, error: "Authentication required." },
         { status: 401 }
+      );
+    }
+
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!supabaseUrl || !serviceKey) {
+      return NextResponse.json(
+        { success: false, error: "Subscription verification is not configured." },
+        { status: 503 }
+      );
+    }
+
+    const admin = createClient(supabaseUrl, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const entitlement = await getEntitlement(admin, user.id);
+    if (!entitlement) {
+      return NextResponse.json(
+        { success: false, error: "An active Starter or Growth subscription is required." },
+        { status: 402 }
       );
     }
 
@@ -108,14 +130,14 @@ export async function POST(request: Request) {
     const result = response.text?.trim();
     if (!result) {
       return NextResponse.json(
-        { success: false, error: "Gemini returned an empty response. Please try again." },
+        { success: false, error: "Nytech AI returned an empty response. Please try again." },
         { status: 502 }
       );
     }
 
     return NextResponse.json({ success: true, result, operation });
   } catch (error) {
-    console.error("Gemini API Error:", error);
+    console.error("Generate API Error:", error);
     return NextResponse.json(
       {
         success: false,

@@ -52,15 +52,16 @@ const plans = [
 export default function PricingCards() {
 	const [loading, setLoading] = useState("");
 	const [error, setError] = useState("");
+	const [interval, setInterval] = useState<"monthly" | "yearly">("monthly");
 
 	async function checkout(plan: "starter" | "growth") {
-		setLoading(plan);
+		setLoading(`${plan}-${interval}`);
 		setError("");
 		try {
 			const response = await fetch("/api/billing/checkout", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ plan }),
+				body: JSON.stringify({ plan, interval }),
 			});
 			const data = await response.json();
 			if (!response.ok || !data.url)
@@ -77,6 +78,31 @@ export default function PricingCards() {
 
 	return (
 		<>
+			<div className="mt-8 flex justify-center">
+				<div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
+					<button
+						onClick={() => setInterval("monthly")}
+						className={`rounded-lg px-4 py-2 text-xs font-bold ${
+							interval === "monthly"
+								? "bg-indigo-600 text-white"
+								: "text-slate-500"
+						}`}
+					>
+						Monthly
+					</button>
+					<button
+						onClick={() => setInterval("yearly")}
+						className={`rounded-lg px-4 py-2 text-xs font-bold ${
+							interval === "yearly"
+								? "bg-indigo-600 text-white"
+								: "text-slate-500"
+						}`}
+					>
+						Yearly{" "}
+						<span className="text-[9px] opacity-70">Save</span>
+					</button>
+				</div>
+			</div>
 			<div className="mt-10 grid gap-5 lg:grid-cols-3">
 				{plans.map((plan) => (
 					<article
@@ -89,11 +115,17 @@ export default function PricingCards() {
 					>
 						<h2 className="text-sm font-extrabold">{plan.name}</h2>
 						<p className="mt-4 text-4xl font-extrabold">
-							{plan.price}
+							{plan.price === "Custom"
+								? "Custom"
+								: interval === "monthly"
+								? plan.price
+								: plan.plan === "growth"
+								? "$790"
+								: "$290"}
 							{plan.price !== "Custom" && (
 								<span className="text-xs font-semibold text-slate-400">
 									{" "}
-									/ plan payment
+									/ {interval}
 								</span>
 							)}
 						</p>
@@ -138,7 +170,7 @@ export default function PricingCards() {
 										: "border border-slate-200"
 								}`}
 							>
-								{loading === plan.plan
+								{loading === `${plan.plan}-${interval}`
 									? "Opening checkout..."
 									: "Pay securely"}
 							</button>
