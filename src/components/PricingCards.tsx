@@ -6,7 +6,7 @@ import { Check } from "lucide-react";
 const plans = [
 	{
 		name: "Starter",
-		price: "$29",
+		price: "$39",
 		plan: "starter",
 		description: "For one small business getting consistent.",
 		features: [
@@ -20,7 +20,7 @@ const plans = [
 	},
 	{
 		name: "Growth",
-		price: "$79",
+		price: "$99",
 		plan: "growth",
 		description: "For growing teams coordinating multiple channels.",
 		featured: true,
@@ -120,8 +120,8 @@ export default function PricingCards() {
 								: interval === "monthly"
 								? plan.price
 								: plan.plan === "growth"
-								? "$790"
-								: "$290"}
+								? "$990"
+								: "$390"}
 							{plan.price !== "Custom" && (
 								<span className="text-xs font-semibold text-slate-400">
 									{" "}

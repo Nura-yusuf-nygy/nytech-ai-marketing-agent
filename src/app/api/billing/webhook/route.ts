@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { periodFor, type BillingInterval } from "@/lib/billing";
+import { flutterwaveEnvironment } from "@/lib/flutterwave-env";
 
 type FlutterwaveWebhook = {
   event?: string;
@@ -12,8 +13,9 @@ type FlutterwaveWebhook = {
 };
 
 export async function POST(request: Request) {
-  const secretHash = process.env.FLW_SECRET_HASH;
-  const secretKey = process.env.FLW_SECRET_KEY;
+  const flutterwave = flutterwaveEnvironment();
+  const secretHash = flutterwave.secretHash;
+  const secretKey = flutterwave.secretKey;
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 

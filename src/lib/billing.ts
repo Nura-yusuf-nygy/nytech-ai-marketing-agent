@@ -6,12 +6,12 @@ export type Entitlement = "starter" | "growth";
 
 export const FLUTTERWAVE_PLANS: Record<BillingPlan, Record<BillingInterval, { amount: number; planEnv: string }>> = {
   starter: {
-    monthly: { amount: 29, planEnv: "FLW_STARTER_MONTHLY_PLAN_ID" },
-    yearly: { amount: 290, planEnv: "FLW_STARTER_YEARLY_PLAN_ID" },
+    monthly: { amount: 39, planEnv: "FLW_STARTER_MONTHLY_PLAN_ID" },
+    yearly: { amount: 390, planEnv: "FLW_STARTER_YEARLY_PLAN_ID" },
   },
   growth: {
-    monthly: { amount: 79, planEnv: "FLW_GROWTH_MONTHLY_PLAN_ID" },
-    yearly: { amount: 790, planEnv: "FLW_GROWTH_YEARLY_PLAN_ID" },
+    monthly: { amount: 99, planEnv: "FLW_GROWTH_MONTHLY_PLAN_ID" },
+    yearly: { amount: 990, planEnv: "FLW_GROWTH_YEARLY_PLAN_ID" },
   },
 };
 
