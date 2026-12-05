@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createSupabaseServer } from "@/lib/supabase-server";
 import { createClient } from "@supabase/supabase-js";
 import { flutterwaveEnvironment } from "@/lib/flutterwave-env";
+import { supabaseEnvironment } from "@/lib/supabase-env";
 
 export async function GET() {
   const supabase = await createSupabaseServer();
@@ -32,7 +33,7 @@ export async function GET() {
 export async function POST(request: Request) {
   const flutterwave = flutterwaveEnvironment();
   const secretKey = flutterwave.secretKey;
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseUrl = supabaseEnvironment().url;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!secretKey || !supabaseUrl || !serviceKey) {

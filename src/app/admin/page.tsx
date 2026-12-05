@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { createSupabaseServer } from "@/lib/supabase-server";
 import { createClient } from "@supabase/supabase-js";
 import { Users, Building2, Megaphone, Database, ShieldCheck } from "lucide-react";
+import { supabaseEnvironment } from "@/lib/supabase-env";
 
 export const instant = false;
 
@@ -19,7 +20,7 @@ export default async function AdminPage() {
 
   if (!adminIds.includes(user.id)) redirect("/dashboard");
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const { url } = supabaseEnvironment();
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   let customerCount = 0;
   let contentCount = 0;

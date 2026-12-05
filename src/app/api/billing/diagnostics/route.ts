@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { flutterwaveEnvironment, flutterwaveKeyMode } from "@/lib/flutterwave-env";
 import { createSupabaseServer } from "@/lib/supabase-server";
+import { supabaseEnvironment } from "@/lib/supabase-env";
 
 export async function GET() {
   const supabase = await createSupabaseServer();
@@ -30,6 +31,10 @@ export async function GET() {
       starterYearly: Boolean(process.env.FLW_STARTER_YEARLY_PLAN_ID || process.env.FLUTTERWAVE_STARTER_YEARLY_PLAN_ID),
       growthMonthly: Boolean(process.env.FLW_GROWTH_MONTHLY_PLAN_ID || process.env.FLUTTERWAVE_GROWTH_MONTHLY_PLAN_ID),
       growthYearly: Boolean(process.env.FLW_GROWTH_YEARLY_PLAN_ID || process.env.FLUTTERWAVE_GROWTH_YEARLY_PLAN_ID),
+    },
+    supabase: {
+      urlConfigured: Boolean(supabaseEnvironment().url),
+      publicKeyConfigured: Boolean(supabaseEnvironment().anonKey),
     },
   });
 }

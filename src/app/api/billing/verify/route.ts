@@ -3,11 +3,12 @@ import { createSupabaseServer } from "@/lib/supabase-server";
 import { createClient } from "@supabase/supabase-js";
 import { periodFor, type BillingInterval } from "@/lib/billing";
 import { flutterwaveEnvironment } from "@/lib/flutterwave-env";
+import { supabaseEnvironment } from "@/lib/supabase-env";
 
 export async function POST(request: Request) {
   const flutterwave = flutterwaveEnvironment();
   const secretKey = flutterwave.secretKey;
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseUrl = supabaseEnvironment().url;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!secretKey || !supabaseUrl || !serviceKey) {
     return NextResponse.json({ success: false, error: "Payment verification is not configured." }, { status: 503 });

@@ -3,12 +3,13 @@ import { createSupabaseServer } from "@/lib/supabase-server";
 import { createClient } from "@supabase/supabase-js";
 import { FLUTTERWAVE_PLANS, type BillingInterval, type BillingPlan } from "@/lib/billing";
 import { flutterwaveEnvironment, flutterwaveKeyMode, flutterwavePlanId, isProductionRequest } from "@/lib/flutterwave-env";
+import { supabaseEnvironment } from "@/lib/supabase-env";
 
 export async function POST(request: Request) {
   const flutterwave = flutterwaveEnvironment();
   const secretKey = flutterwave.secretKey;
   const publicKey = flutterwave.publicKey;
-  const supabaseUrl: string = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+  const supabaseUrl: string = supabaseEnvironment().url || "";
   const serviceKey: string = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 
   if (!secretKey || !publicKey) {
