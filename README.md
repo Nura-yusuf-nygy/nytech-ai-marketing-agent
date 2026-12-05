@@ -1,36 +1,54 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# NYTECH AI Marketing Agent
 
-## Getting Started
+A secure, AI-powered marketing operations SaaS for companies to manage brand intelligence, content generation, campaign planning, lead CRM, scheduling, analytics, and approved marketing workflows.
 
-First, run the development server:
+## Core Features
+
+- Supabase authentication and private per-user data
+- Gemini server-side content and campaign generation
+- Brand profile and marketing context management
+- Marketing content and campaign history
+- Content calendar with draft, scheduled, and published states
+- Lead CRM with status tracking and AI qualification
+- Daily marketing brief and conversational marketing assistant
+- Flutterwave hosted payment integration
+- Public landing and pricing pages
+- Protected owner administration console
+
+## Development
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open `http://localhost:3000`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Validation
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run lint
+npm run build
+```
 
-## Learn More
+## Required Supabase Setup
 
-To learn more about Next.js, take a look at the following resources:
+Run `supabase-schema.sql` in the Supabase SQL Editor. The script is designed to be rerunnable and includes RLS policies.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Environment Variables
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Configure values in `.env.local`:
 
-## Deploy on Vercel
+```env
+GEMINI_API_KEY=
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
+FLW_PUBLIC_KEY=
+FLW_SECRET_KEY=
+FLW_SECRET_HASH=
+NEXT_PUBLIC_SITE_URL=
+ADMIN_USER_IDS=
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Never expose `SUPABASE_SERVICE_ROLE_KEY`, Flutterwave secret keys, or Gemini credentials in browser code.
