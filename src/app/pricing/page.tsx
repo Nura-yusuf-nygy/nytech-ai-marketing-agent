@@ -12,7 +12,7 @@ export default function PricingPage() {
 					</span>
 					<span>
 						<b className="text-sm">
-							NYTECH<span className="text-indigo-600">.</span>
+							NYTECH AI<span className="text-indigo-600">.</span>
 						</b>
 						<small className="block text-[9px] font-bold uppercase tracking-[1.7px] text-slate-400">
 							Pricing
@@ -40,6 +40,43 @@ export default function PricingPage() {
 					</p>
 				</div>
 				<PricingCards />
+				<div className="mt-10 rounded-2xl border border-slate-200 bg-white p-5">
+					<p className="text-[10px] font-bold uppercase tracking-[1.6px] text-indigo-600">
+						Questions or business plans
+					</p>
+					<div className="mt-4 flex flex-col gap-3 text-xs sm:flex-row sm:flex-wrap">
+						<a
+							href="mailto:info@nytechai.com.ng"
+							className="font-bold text-slate-700"
+						>
+							info@nytechai.com.ng
+						</a>
+						<a
+							href="mailto:nytechaisoftware@gmail.com"
+							className="font-bold text-slate-700"
+						>
+							nytechaisoftware@gmail.com
+						</a>
+						<a
+							href="tel:+9647769662508"
+							className="font-bold text-slate-700"
+						>
+							+964 776 966 2508
+						</a>
+						<a
+							href="tel:+2349019449250"
+							className="font-bold text-slate-700"
+						>
+							+234 901 944 9250
+						</a>
+						<a
+							href="tel:+9647864435198"
+							className="font-bold text-slate-700"
+						>
+							+964 786 443 5198
+						</a>
+					</div>
+				</div>
 			</section>
 		</main>
 	);

@@ -1985,7 +1985,7 @@ function SettingsView({ brand }: { brand: BrandProfile }) {
 
             <div className="flex justify-between">
               <span className="text-slate-500">Persistence</span>
-              <b className="text-emerald-600">Supabase</b>
+              <b className="text-emerald-600">Database</b>
             </div>
           </div>
         </div>
